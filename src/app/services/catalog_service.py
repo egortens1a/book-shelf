@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AccessType, Book, BookStatus
 from app.repositories import AuthorRepository, BookRepository, GenreRepository
 from app.services.base import BaseService
+from app.services.notification_events import NotificationEvents
 
 # DRAFT -> PUBLISHED -> ARCHIVED
 _ALLOWED_TRANSITIONS: dict[BookStatus, set[BookStatus]] = {
@@ -21,9 +22,10 @@ class CatalogService(BaseService):
         self.book_repo = BookRepository(session=session)
         self.genre_repo = GenreRepository(session=session)
         self.author_repo = AuthorRepository(session=session)
+        self._notifications = NotificationEvents(session)
 
-    async def _get_book_or_raise(self, book_id: int) -> Book:
-        book = await self.book_repo.get_by_id(book_id)
+    async def _get_book_or_raise(self, book_id: int, *, for_update: bool = False) -> Book:
+        book = await self.book_repo.get_by_id(book_id, for_update=for_update)
         if book is None:
             raise BookNotFound("Книга не найдена")
         return book
@@ -110,7 +112,9 @@ class CatalogService(BaseService):
                 "Для публикации нужна электронная версия или хотя бы один бумажный экземпляр"
             )
 
-        return await self._change_status(book_id, BookStatus.PUBLISHED)
+        book = await self._change_status(book_id, BookStatus.PUBLISHED)
+        await self._notifications.book_published(book)
+        return book
 
     async def archive_book(self, book_id: int) -> Book:
         return await self._change_status(book_id, BookStatus.ARCHIVED)
@@ -123,14 +127,14 @@ class CatalogService(BaseService):
             raise Conflict("Нельзя удалить книгу: есть связанные записи") from e
 
     async def _change_status(self, book_id: int, target: BookStatus) -> Book:
-        book = await self._get_book_or_raise(book_id)
-        if target not in _ALLOWED_TRANSITIONS[book.status]:
-            raise Conflict(
-                f"Недопустимый переход статуса: {book.status.value} -> {target.value}"
-            )
         async with self._transaction():
-            await self.book_repo.update_status(book_id, target)
-        return await self._get_book_or_raise(book_id)
+            # Параллельные запросы не должны создать два события публикации.
+            book = await self._get_book_or_raise(book_id, for_update=True)
+            if target not in _ALLOWED_TRANSITIONS[book.status]:
+                raise Conflict(
+                    f"Недопустимый переход статуса: {book.status.value} -> {target.value}"
+                )
+            return await self.book_repo.update_status(book_id, target)
 
     async def search_books(
         self,
