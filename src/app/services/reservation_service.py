@@ -28,6 +28,7 @@ from app.core.errors import (
     UserNotFound,
 )
 from app.services.fine_service import FineService
+from app.services.notification_events import NotificationEvents
 from app.services.subscription_service import SubscriptionService
 
 
@@ -48,6 +49,7 @@ class ReservationService(BaseService):
         self._subscriptions = SubscriptionService(session)
         self._copies = BookCopyService(session)
         self._fines = FineService(session)
+        self._notifications = NotificationEvents(session)
 
     # ------------------------------------------------------------------
     # вспомогательное
@@ -67,6 +69,7 @@ class ReservationService(BaseService):
         copy = await self.copy_repo.get_for_update(reservation.copy_id)
         if copy is not None and copy.status is CopyStatus.RESERVED:
             copy.status = CopyStatus.AVAILABLE
+            await self._notifications.copy_released(copy)
         await self.session.flush()
 
     async def active_count(self, user_id: int) -> int:
@@ -163,7 +166,7 @@ class ReservationService(BaseService):
                 )
             copy.status = CopyStatus.RESERVED
             try:
-                return await self.reservation_repo.create(
+                reservation = await self.reservation_repo.create(
                     user_id=user_id,
                     copy_id=copy.id,
                     pickup_deadline=datetime.now(timezone.utc)
@@ -176,6 +179,9 @@ class ReservationService(BaseService):
                 raise NoCopyAvailable(
                     f"Экземпляр книги «{book.title}» только что заняли"
                 ) from exc
+
+        await self._notifications.reservation_created(book, copy, reservation)
+        return reservation
 
     async def cancel(self, reservation_id: int, user_id: int) -> Reservation:
         """Читатель отказывается от брони до получения книги.
@@ -245,8 +251,9 @@ class ReservationService(BaseService):
             reservation.status = ReservationStatus.RETURNED
             reservation.returned_at = datetime.now(timezone.utc)
             copy = await self.copy_repo.get_for_update(reservation.copy_id)
-            if copy is not None:
+            if copy is not None and copy.status is not CopyStatus.AVAILABLE:
                 copy.status = CopyStatus.AVAILABLE
+                await self._notifications.copy_released(copy)
             await self.session.flush()
 
         fine = await self._fines.charge_late_return(reservation)

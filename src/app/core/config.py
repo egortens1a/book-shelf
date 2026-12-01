@@ -1,7 +1,8 @@
 from decimal import Decimal
 from functools import lru_cache
+from urllib.parse import quote
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +36,24 @@ class Settings(BaseSettings):
     # Внутренний gRPC-сервис рекомендаций.
     recommendations_grpc_target: str = "127.0.0.1:50051"
     recommendations_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+
+    rabbitmq_url: SecretStr | None = None
+    rabbitmq_host: str | None = None
+    rabbitmq_user: str = "bookshelf"
+    rabbitmq_password: SecretStr | None = None
+    rabbitmq_queue: str = Field(default="bookshelf.notifications", min_length=1)
+
+    @property
+    def rabbitmq_connection_url(self) -> str | None:
+        if self.rabbitmq_url:
+            return self.rabbitmq_url.get_secret_value()
+        if self.rabbitmq_host is None:
+            return None
+        if not self.rabbitmq_password:
+            raise ValueError("RABBITMQ_PASSWORD must be set when RABBITMQ_HOST is set")
+        username = quote(self.rabbitmq_user, safe="")
+        password = quote(self.rabbitmq_password.get_secret_value(), safe="")
+        return f"amqp://{username}:{password}@{self.rabbitmq_host}:5672/"
 
 
 @lru_cache

@@ -20,6 +20,23 @@ services:
       timeout: 5s
       retries: 5
 
+  rabbitmq:
+    image: rabbitmq:4.2
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+    volumes:
+      - bookshelf_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   api:
     build:
       context: .
@@ -40,8 +57,14 @@ services:
       SUBSCRIPTION_DAYS: ${SUBSCRIPTION_DAYS:-30}
       RECOMMENDATIONS_GRPC_TARGET: recommendations:50051
       RECOMMENDATIONS_TIMEOUT_SECONDS: ${RECOMMENDATIONS_TIMEOUT_SECONDS:-30}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-bookshelf.notifications}
     depends_on:
       db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       recommendations:
         condition: service_healthy
@@ -84,3 +107,4 @@ services:
 
 volumes:
   bookshelf_pgdata:
+  bookshelf_rabbitmqdata:

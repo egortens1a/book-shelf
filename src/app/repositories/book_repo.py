@@ -46,9 +46,10 @@ class BookRepository:
         await self.session.refresh(book)
         return book
 
-    async def get_by_id(self, book_id: int) -> Book | None:
+    async def get_by_id(self, book_id: int, *, for_update: bool = False) -> Book | None:
         return await self.session.get(
-            Book, book_id, options=_BOOK_LOAD_OPTIONS, populate_existing=True
+            Book, book_id, options=_BOOK_LOAD_OPTIONS, populate_existing=True,
+            with_for_update=for_update,
         )
 
     async def _get_or_raise(self, book_id: int) -> Book:

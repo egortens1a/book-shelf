@@ -9,8 +9,10 @@ import uvicorn
 from fastapi import FastAPI
 
 
+from app.core.config import get_settings
 from app.core.error_handlers import register_exception_handlers
 from app.core.db import engine
+from app.services.notification_publisher import NotificationPublisher
 
 from app.api.routers import (
     admin,
@@ -30,10 +32,18 @@ from app.api.routers import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # startup: сюда при необходимости (например, прогрев соединений)
-    yield
-    # shutdown: корректно закрываем пул соединений
-    await engine.dispose()
+    settings = get_settings()
+    url = settings.rabbitmq_connection_url
+    publisher = NotificationPublisher(url, settings.rabbitmq_queue) if url else None
+    app.state.notification_publisher = publisher
+    try:
+        yield
+    finally:
+        try:
+            if publisher is not None:
+                await publisher.close()
+        finally:
+            await engine.dispose()
 
 
 def create_app() -> FastAPI:
