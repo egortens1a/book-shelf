@@ -93,6 +93,24 @@ services:
       retries: 5
       start_period: 180s
 
+  notifications:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bookshelf-notifications
+    command: ["uvicorn", "notifications_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-bookshelf.notifications}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NOTIFICATIONS_PORT:-8001}:8001"
+
   nginx:
     build:
       context: ./docker/nginx

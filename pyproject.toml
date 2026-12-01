@@ -20,6 +20,7 @@ dependencies = [
     "python-multipart>=0.0.32",
     "grpcio>=1.85.1,<2",
     "protobuf>=7.35.1,<8",
+    "websockets>=14",
 ]
 
 [project.optional-dependencies]
@@ -46,7 +47,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["app*", "recsys*"]
+include = ["app*", "recsys*", "notifications_service*"]
 
 [tool.setuptools.package-data]
 "recsys.proto" = ["*.proto"]
