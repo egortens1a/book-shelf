@@ -1,11 +1,20 @@
-"""Точка входа Notification Service: RabbitMQ -> WebSocket."""
+"""Notification Service: RabbitMQ -> WebSocket.
+
+    python -m notifications_service.main
+"""
 
 import asyncio
+import json
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+import signal
+import weakref
+from contextlib import suppress
+from http import HTTPStatus
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, status
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Request, Response
 
 from notifications_service.auth import user_id_from_token
 from notifications_service.config import get_settings
@@ -13,60 +22,73 @@ from notifications_service.connections import ConnectionManager
 from notifications_service.consumer import NotificationConsumer
 from notifications_service.events import SeenEvents
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+WS_PATH = "/ws"
 
-connections = ConnectionManager()
+
+class NotificationServer:
+    def __init__(self, connections: ConnectionManager) -> None:
+        self.connections = connections
+        # Если рукопожатие сорвётся после проверки, запись исчезнет вместе с соединением.
+        self._users: weakref.WeakKeyDictionary[ServerConnection, int] = weakref.WeakKeyDictionary()
+
+    async def authenticate(self, connection: ServerConnection, request: Request) -> Response | None:
+        """Проверка до рукопожатия: без валидного JWT соединение не открывается."""
+        if urlsplit(request.path).path != WS_PATH:
+            return connection.respond(HTTPStatus.NOT_FOUND, "Not found\n")
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        user_id = user_id_from_token(token.strip()) if scheme.lower() == "bearer" and token else None
+        if user_id is None:
+            return connection.respond(HTTPStatus.FORBIDDEN, "Invalid or expired token\n")
+        self._users[connection] = user_id
+        return None
+
+    async def handler(self, websocket: ServerConnection) -> None:
+        user_id = self._users.pop(websocket)
+        self.connections.add(user_id, websocket)
+        try:
+            await websocket.send(json.dumps({"type": "Connected", "user_id": user_id}))
+            async for _ in websocket:
+                pass
+        except ConnectionClosed:
+            pass
+        finally:
+            self.connections.remove(user_id, websocket)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def main() -> None:
     settings = get_settings()
+    connections = ConnectionManager()
+    server = NotificationServer(connections)
     consumer = NotificationConsumer(
         settings.rabbitmq_connection_url, settings.rabbitmq_queue, connections, SeenEvents()
     )
-    app.state.consumer = consumer
-    task = asyncio.create_task(consumer.run())
+
+    stop = asyncio.get_running_loop().create_future()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with suppress(NotImplementedError):  # на Windows остановка через Ctrl+C
+            asyncio.get_running_loop().add_signal_handler(sig, stop.cancel)
+
+    consumer_task = asyncio.create_task(consumer.run())
     try:
-        yield
+        async with serve(
+            server.handler,
+            settings.notifications_host,
+            settings.notifications_port,
+            process_request=server.authenticate,
+        ):
+            logger.info("Listening on ws://%s:%s%s", settings.notifications_host, settings.notifications_port, WS_PATH)
+            await asyncio.wait([stop, consumer_task], return_when=asyncio.FIRST_COMPLETED)
+            if consumer_task.done():
+                consumer_task.result()
     finally:
-        task.cancel()
+        consumer_task.cancel()
         with suppress(asyncio.CancelledError):
-            await task
+            await consumer_task
         await consumer.close()
 
 
-app = FastAPI(title="BookShelf Notification Service", lifespan=lifespan)
-
-
-@app.get("/health")
-async def health() -> dict[str, bool]:
-    return {"rabbitmq": app.state.consumer.connected}
-
-
-def _token(websocket: WebSocket) -> str | None:
-    header = websocket.headers.get("authorization", "")
-    if header.lower().startswith("bearer "):
-        return header[7:].strip()
-    # Браузерный WebSocket не умеет задавать заголовки, поэтому есть и ?token=.
-    return websocket.query_params.get("token")
-
-
-@app.websocket("/ws")
-async def notifications(websocket: WebSocket) -> None:
-    token = _token(websocket)
-    user_id = user_id_from_token(token) if token else None
-    if user_id is None:
-        # Закрытие до accept: рукопожатие отклоняется с HTTP 403.
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
-
-    await websocket.accept()
-    connections.add(user_id, websocket)
-    try:
-        await websocket.send_json({"type": "Connected", "user_id": user_id})
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        pass
-    finally:
-        connections.remove(user_id, websocket)
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    with suppress(KeyboardInterrupt):
+        asyncio.run(main())

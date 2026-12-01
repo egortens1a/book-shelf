@@ -19,7 +19,7 @@ def parse_event(body: bytes) -> dict[str, Any]:
     if not (
         isinstance(event, dict)
         and isinstance(event.get("event_id"), str) and event["event_id"]
-        and event.get("type") in EVENT_TYPES
+        and isinstance(event.get("type"), str) and event["type"] in EVENT_TYPES
         and isinstance(event.get("book_id"), int)
         and isinstance(event.get("recipient_ids"), list)
         and all(isinstance(i, int) for i in event["recipient_ids"])

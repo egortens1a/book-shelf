@@ -98,8 +98,10 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: bookshelf-notifications
-    command: ["uvicorn", "notifications_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    command: ["python", "-m", "notifications_service.main"]
     environment:
+      NOTIFICATIONS_HOST: 0.0.0.0
+      NOTIFICATIONS_PORT: 8001
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-bookshelf}

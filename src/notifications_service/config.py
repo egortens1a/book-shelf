@@ -20,6 +20,10 @@ class NotificationSettings(BaseSettings):
     rabbitmq_password: SecretStr = SecretStr("bookshelf-dev")
     rabbitmq_queue: str = "bookshelf.notifications"
 
+    # WebSocket-сервер
+    notifications_host: str = "127.0.0.1"
+    notifications_port: int = 8001
+
     # JWT
     jwt_secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"

@@ -1,17 +1,20 @@
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+import websockets
+from websockets.asyncio.server import serve
+from websockets.exceptions import InvalidStatus
 
-from notifications_service import main
+from notifications_service import consumer as consumer_module
 from notifications_service.config import get_settings
 from notifications_service.connections import ConnectionManager
 from notifications_service.consumer import NotificationConsumer
 from notifications_service.events import InvalidEvent, SeenEvents, build_notification, parse_event
+from notifications_service.main import NotificationServer
 
 SECRET = "test-secret-key-for-notifications-0123456789"
 
@@ -19,7 +22,6 @@ SECRET = "test-secret-key-for-notifications-0123456789"
 @pytest.fixture(autouse=True)
 def settings(monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", SECRET)
-    monkeypatch.setenv("RABBITMQ_URL", "amqp://guest:guest@127.0.0.1:1/")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -28,6 +30,10 @@ def settings(monkeypatch):
 def token(user_id: int, minutes: int = 5) -> str:
     exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)
     return jwt.encode({"sub": str(user_id), "role_id": 2, "exp": exp}, SECRET, algorithm="HS256")
+
+
+def bearer(user_id: int, minutes: int = 5) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token(user_id, minutes)}"}
 
 
 def event(**overrides) -> dict:
@@ -49,14 +55,27 @@ def message(body: dict | bytes) -> MagicMock:
     return msg
 
 
+@pytest.fixture
+async def server():
+    ns = NotificationServer(ConnectionManager())
+    async with serve(ns.handler, "127.0.0.1", 0, process_request=ns.authenticate) as ws_server:
+        port = ws_server.sockets[0].getsockname()[1]
+        yield ns, f"ws://127.0.0.1:{port}/ws"
+
+
 def test_parse_and_format_reservation():
     note = build_notification(parse_event(json.dumps(event()).encode()))
     assert "recipient_ids" not in note
     assert note["message"] == "Новая бронь: «Капитанская дочка», экземпляр INV-042, получить до 03.12.2026 10:00 UTC"
 
 
-@pytest.mark.parametrize("body", [b"not json", json.dumps(event(type="Other")).encode(),
-                                  json.dumps(event(recipient_ids="7")).encode()])
+@pytest.mark.parametrize("body", [
+    b"not json",
+    json.dumps(event(type="Other")).encode(),
+    json.dumps(event(type=["BookPublished"])).encode(),
+    json.dumps(event(type={"a": 1})).encode(),
+    json.dumps(event(recipient_ids="7")).encode(),
+])
 def test_parse_rejects_bad_messages(body):
     with pytest.raises(InvalidEvent):
         parse_event(body)
@@ -84,33 +103,56 @@ async def test_consumer_delivers_once_and_acks_duplicates():
     again.ack.assert_awaited_once()
 
 
-async def test_consumer_rejects_invalid_without_requeue():
+@pytest.mark.parametrize("body", [b"{}", json.dumps(event(type=[1])).encode()])
+async def test_consumer_rejects_invalid_without_requeue(body):
     consumer = NotificationConsumer("amqp://", "q", ConnectionManager(), SeenEvents())
-    msg = message(b"{}")
+    msg = message(body)
     await consumer.handle(msg)
     msg.reject.assert_awaited_once_with(requeue=False)
 
 
-def test_websocket_requires_valid_jwt():
-    with TestClient(main.app) as client:
-        for headers, url in [({}, "/ws"), ({"Authorization": "Bearer bad"}, "/ws"),
-                             ({}, f"/ws?token={token(7, minutes=-1)}")]:
-            with pytest.raises(WebSocketDisconnect):
-                with client.websocket_connect(url, headers=headers):
-                    pass
+async def test_cancel_during_connect_closes_connection(monkeypatch):
+    async def hang():
+        await asyncio.Event().wait()
+
+    connection = MagicMock()
+    connection.connect = AsyncMock(side_effect=hang)
+    connection.close = AsyncMock()
+    monkeypatch.setattr(consumer_module.aio_pika, "RobustConnection", lambda url: connection)
+
+    task = asyncio.create_task(NotificationConsumer("amqp://h/", "q", ConnectionManager(), SeenEvents()).run())
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    connection.close.assert_awaited_once()
 
 
-def test_websocket_receives_only_own_notifications():
-    with TestClient(main.app) as client:
-        with client.websocket_connect("/ws", headers={"Authorization": f"Bearer {token(7)}"}) as librarian, \
-             client.websocket_connect(f"/ws?token={token(8)}") as reader:
-            assert librarian.receive_json() == {"type": "Connected", "user_id": 7}
-            assert reader.receive_json()["user_id"] == 8
+@pytest.mark.parametrize("url_suffix, headers", [
+    ("", {}),
+    ("", {"Authorization": "Bearer bad"}),
+    ("", None),
+    ("?token={valid}", {}),
+])
+async def test_websocket_requires_bearer_jwt(server, url_suffix, headers):
+    _, url = server
+    headers = bearer(7, minutes=-1) if headers is None else headers
+    with pytest.raises(InvalidStatus) as exc:
+        await websockets.connect(url + url_suffix.format(valid=token(7)), additional_headers=headers)
+    assert exc.value.response.status_code == 403
 
-            consumer = NotificationConsumer("amqp://", "q", main.connections, SeenEvents())
-            client.portal.call(consumer.handle, message(event()))
-            client.portal.call(consumer.handle, message(event(event_id="e-2", type="BookPublished",
-                                                              recipient_ids=[8], payload={"title": "Дюна"})))
 
-            assert librarian.receive_json()["type"] == "ReservationCreated"
-            assert reader.receive_json()["message"] == "Новая книга в каталоге: «Дюна»"
+async def test_websocket_receives_only_own_notifications(server):
+    ns, url = server
+    consumer = NotificationConsumer("amqp://", "q", ns.connections, SeenEvents())
+    async with websockets.connect(url, additional_headers=bearer(7)) as librarian, \
+               websockets.connect(url, additional_headers=bearer(8)) as reader:
+        assert json.loads(await librarian.recv()) == {"type": "Connected", "user_id": 7}
+        assert json.loads(await reader.recv())["user_id"] == 8
+
+        await consumer.handle(message(event()))
+        await consumer.handle(message(event(event_id="e-2", type="BookPublished",
+                                            recipient_ids=[8], payload={"title": "Дюна"})))
+
+        assert json.loads(await librarian.recv())["type"] == "ReservationCreated"
+        assert json.loads(await reader.recv())["message"] == "Новая книга в каталоге: «Дюна»"
