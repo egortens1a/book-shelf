@@ -75,9 +75,9 @@ def test_notification_image_matches_project_dependency_constraints():
         for requirement in map(Requirement, project["project"]["dependencies"])
     }
 
-    image_requirements = (root / "docker/notifications/requirements.txt").read_text(encoding="utf-8")
-    for line in image_requirements.splitlines():
-        requirement = Requirement(line)
+    image_requirements = (root / "docker/notifications/requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert image_requirements
+    for requirement in map(Requirement, image_requirements):
         assert requirement == project_requirements[requirement.name.lower()]
 
 
