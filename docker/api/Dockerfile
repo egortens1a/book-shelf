@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Зеркала вынесены в аргументы сборки: по умолчанию те, что работают у нас,
 # но собрать с официальных источников можно без правки файла:
-#   docker build --build-arg APT_MIRROR=deb.debian.org \
+#   docker build -f docker/api/Dockerfile --build-arg APT_MIRROR=deb.debian.org \
 #                --build-arg PIP_INDEX_URL=https://pypi.org/simple .
 ARG APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple

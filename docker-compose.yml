@@ -21,13 +21,14 @@ services:
       retries: 5
 
   rabbitmq:
-    image: rabbitmq:4.2
+    image: rabbitmq:4.2-management
     hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-bookshelf}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-bookshelf-dev}
     ports:
       - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - bookshelf_rabbitmqdata:/var/lib/rabbitmq
     healthcheck:
@@ -40,7 +41,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/api/Dockerfile
     container_name: bookshelf-api
     environment:
       # Переопределяем DATABASE_URL: внутри Docker сеть имя сервиса = хост
@@ -96,9 +97,8 @@ services:
   notifications:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/notifications/Dockerfile
     container_name: bookshelf-notifications
-    command: ["python", "-m", "notifications_service.main"]
     environment:
       NOTIFICATIONS_HOST: 0.0.0.0
       NOTIFICATIONS_PORT: 8001

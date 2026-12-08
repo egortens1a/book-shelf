@@ -1,11 +1,14 @@
 import asyncio
 import json
+import tomllib
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import jwt
 import pytest
 import websockets
+from packaging.requirements import Requirement
 from websockets.asyncio.server import serve
 from websockets.exceptions import InvalidStatus
 
@@ -61,6 +64,21 @@ async def server():
     async with serve(ns.handler, "127.0.0.1", 0, process_request=ns.authenticate) as ws_server:
         port = ws_server.sockets[0].getsockname()[1]
         yield ns, f"ws://127.0.0.1:{port}/ws"
+
+
+def test_notification_image_matches_project_dependency_constraints():
+    root = Path(__file__).resolve().parents[2]
+    with (root / "pyproject.toml").open("rb") as project_file:
+        project = tomllib.load(project_file)
+    project_requirements = {
+        requirement.name.lower(): requirement
+        for requirement in map(Requirement, project["project"]["dependencies"])
+    }
+
+    image_requirements = (root / "docker/notifications/requirements.txt").read_text(encoding="utf-8")
+    for line in image_requirements.splitlines():
+        requirement = Requirement(line)
+        assert requirement == project_requirements[requirement.name.lower()]
 
 
 def test_parse_and_format_reservation():
