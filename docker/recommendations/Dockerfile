@@ -11,10 +11,6 @@ RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sou
     apt-get update && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-COPY docker/recommendations/requirements.txt ./requirements-recommendations.txt
-RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" \
-    -r requirements.txt -r requirements-recommendations.txt
 
 COPY pyproject.toml .
 COPY src/ ./src/

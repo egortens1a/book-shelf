@@ -16,14 +16,9 @@ RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sou
     apt-get update && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip config set global.index-url "${PIP_INDEX_URL}" \
-    && pip install --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
-
 COPY pyproject.toml .
 COPY src/ ./src/
-RUN pip install --no-cache-dir --no-deps . \
+RUN pip install --no-cache-dir . \
     && rm -rf /app/build
 
 # Миграции нужны в образе: контейнер накатывает их сам при старте.

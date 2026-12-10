@@ -26,9 +26,10 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-bookshelf}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      #RABBITMQ_NODE_PORT: 5673
     ports:
-      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
     volumes:
       - bookshelf_rabbitmqdata:/var/lib/rabbitmq
     healthcheck:
@@ -120,7 +121,6 @@ services:
     volumes:
     - ./docker/nginx/static:/var/www/static:ro
     ports:
-      - "80:80"     # перенаправляет на HTTPS
       - "443:443"   # HTTPS
     depends_on:
       - api
