@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Зеркала вынесены в аргументы сборки: по умолчанию те, что работают у нас,
 # но собрать с официальных источников можно без правки файла:
-#   docker build --build-arg APT_MIRROR=deb.debian.org \
+#   docker build -f docker/api/Dockerfile --build-arg APT_MIRROR=deb.debian.org \
 #                --build-arg PIP_INDEX_URL=https://pypi.org/simple .
 ARG APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
@@ -18,10 +18,7 @@ RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sou
 
 COPY pyproject.toml .
 COPY src/ ./src/
-
-RUN pip config set global.index-url "${PIP_INDEX_URL}" \
-    && pip install --upgrade pip \
-    && pip install --no-cache-dir . \
+RUN pip install --no-cache-dir . \
     && rm -rf /app/build
 
 # Миграции нужны в образе: контейнер накатывает их сам при старте.
