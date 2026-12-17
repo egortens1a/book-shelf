@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, names %}
+{% block title %}{{ book.title }}{% endblock %}
+
+{% block content %}
+<p><a href="/web/books">← Каталог</a></p>
+
+<div class="layout">
+  <section class="panel">
+    <h1>{{ book.title }}</h1>
+    <p class="muted">{{ names(book.authors, 'full_name') }}{% if book.publication_year %} · {{ book.publication_year }} г.{% endif %}</p>
+    <div class="tile__tags">
+      {% for genre in book.genres %}<a class="tag" href="/web/books?genre_id={{ genre.id }}">{{ genre.name }}</a>{% endfor %}
+    </div>
+    <p class="description">{{ book.description }}</p>
+
+    <dl class="facts">
+      <dt>Электронная версия</dt><dd>{{ badge('access', book.access_type) }}</dd>
+      <dt>Свободных экземпляров</dt><dd>{{ book.copies_available }}</dd>
+      <dt>Рейтинг</dt>
+      <dd>
+        {% if book.rating.count %}{{ '%.1f' | format(book.rating.average) }} из 10 · оценок: {{ book.rating.count }}
+        {% else %}оценок пока нет{% endif %}
+      </dd>
+    </dl>
+  </section>
+
+  <aside class="panel">
+    {% if viewer.is_reader %}
+      <h2>Действия</h2>
+      {% if active_reservation %}
+        <p>Книга у вас: {{ badge('reservation', active_reservation.status) }}<br>
+          экземпляр {{ active_reservation.inventory_number }}
+          {% if active_reservation.status.value == 'CREATED' %}, забрать до {{ active_reservation.pickup_deadline | dt }}
+          {% else %}, вернуть до {{ active_reservation.due_date | dt }}{% endif %}
+        </p>
+        <a class="button button--ghost" href="/web/me#reservations">Мои брони</a>
+      {% elif book.copies_available > 0 %}
+        <form method="post" action="/web/books/{{ book.id }}/reserve">
+          <button class="button" type="submit">Забронировать экземпляр</button>
+        </form>
+        <p class="muted small">Бронь действует 48 часов. Нужна активная подписка.</p>
+      {% else %}
+        <p class="muted">Свободных экземпляров нет.</p>
+      {% endif %}
+
+      {% if book.available_online %}
+        <a class="button button--ghost" href="/web/books/{{ book.id }}/read">Читать онлайн</a>
+      {% endif %}
+
+      {% if in_wishlist %}
+        <form method="post" action="/web/books/{{ book.id }}/wishlist/remove">
+          <button class="button button--ghost" type="submit">Убрать из «Хочу прочитать»</button>
+        </form>
+      {% else %}
+        <form method="post" action="/web/books/{{ book.id }}/wishlist">
+          <button class="button button--ghost" type="submit">В «Хочу прочитать»</button>
+        </form>
+        <p class="muted small">Пришлём уведомление, когда освободится экземпляр.</p>
+      {% endif %}
+    {% elif viewer.is_librarian %}
+      <h2>Управление</h2>
+      <a class="button" href="/web/librarian/books/{{ book.id }}">Экземпляры и статус книги</a>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="panel">
+  <h2>Оценки читателей</h2>
+
+  {% if viewer.is_reader %}
+    <form class="form form--inline" method="post" action="/web/books/{{ book.id }}/rating">
+      <label>Ваша оценка
+        <select name="score">
+          {% for value in range(10, 0, -1) %}
+            <option value="{{ value }}" {% if my_rating and my_rating.score == value %}selected{% endif %}>{{ value }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="grow">Комментарий
+        <input type="text" name="comment" maxlength="1000" value="{{ my_rating.comment if my_rating and my_rating.comment else '' }}">
+      </label>
+      <button class="button" type="submit">{% if my_rating %}Изменить{% else %}Оценить{% endif %}</button>
+    </form>
+    {% if my_rating %}
+      <form method="post" action="/web/books/{{ book.id }}/rating/delete">
+        <button class="link-button" type="submit">Удалить мою оценку</button>
+      </form>
+    {% endif %}
+    <p class="muted small">Оценить можно книгу, которую вы брали и вернули.</p>
+  {% endif %}
+
+  {% for review in reviews %}
+    <div class="review">
+      <strong>{{ review.score }}/10</strong>
+      <span class="muted">читатель #{{ review.user_id }} · {{ review.created_at | dt }}</span>
+      {% if review.comment %}<p>{{ review.comment }}</p>{% endif %}
+    </div>
+  {% else %}
+    <p class="muted">Пока никто не оценил эту книгу.</p>
+  {% endfor %}
+</section>
+{% endblock %}

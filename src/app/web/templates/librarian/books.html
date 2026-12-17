@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, names %}
+{% block title %}Книги{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <h1>Книги</h1>
+  <a class="button" href="/web/librarian/books/new">Добавить книгу</a>
+</div>
+
+<form class="filters" method="get" action="/web/librarian/books">
+  <input type="search" name="title" value="{{ title }}" placeholder="Название книги">
+  <button class="button" type="submit">Найти</button>
+</form>
+
+<p class="muted small">Здесь видны и черновики, и книги в архиве. Читатели видят только опубликованные.</p>
+
+{% if books %}
+  <table class="table">
+    <thead><tr><th>Название</th><th>Авторы</th><th>Год</th><th>Статус</th><th>Электронная версия</th></tr></thead>
+    <tbody>
+      {% for book in books %}
+        <tr>
+          <td><a href="/web/librarian/books/{{ book.id }}">{{ book.title }}</a></td>
+          <td>{{ names(book.authors, 'full_name') }}</td>
+          <td>{{ book.publication_year or '—' }}</td>
+          <td>{{ badge('book', book.status) }}</td>
+          <td>{{ label('access', book.access_type) }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">Книг не найдено.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}{% if book %}Редактирование: {{ book.title }}{% else %}Новая книга{% endif %}{% endblock %}
+
+{% block content %}
+{% if book %}
+  <p><a href="/web/librarian/books/{{ book.id }}">← {{ book.title }}</a></p>
+  <h1>Редактирование книги</h1>
+{% else %}
+  <p><a href="/web/librarian/books">← Книги</a></p>
+  <h1>Новая книга</h1>
+  <p class="muted">Книга создаётся черновиком. Опубликовать её можно, когда у неё будет электронная версия
+     или хотя бы один бумажный экземпляр.</p>
+{% endif %}
+
+<section class="panel">
+  {{ field_error(error) }}
+  <form class="form" method="post" action="{% if book %}/web/librarian/books/{{ book.id }}/edit{% else %}/web/librarian/books/new{% endif %}">
+    <label>Название
+      <input type="text" name="title" value="{{ form.title }}" required maxlength="500">
+    </label>
+    <label>Описание
+      <textarea name="description" rows="5" required>{{ form.description }}</textarea>
+    </label>
+    <label>Год издания
+      <input type="number" name="publication_year" value="{{ form.publication_year }}" min="1" max="9999">
+    </label>
+    <div class="columns">
+      <fieldset>
+        <legend>Авторы</legend>
+        <div class="checks checks--scroll">
+          {% for author in authors %}
+            <label class="check">
+              <input type="checkbox" name="author_ids" value="{{ author.id }}" {% if author.id in form.author_ids %}checked{% endif %}>
+              {{ author.full_name }}
+            </label>
+          {% else %}
+            <p class="muted">Справочник авторов пуст.</p>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Жанры</legend>
+        <div class="checks checks--scroll">
+          {% for genre in genres %}
+            <label class="check">
+              <input type="checkbox" name="genre_ids" value="{{ genre.id }}" {% if genre.id in form.genre_ids %}checked{% endif %}>
+              {{ genre.name }}
+            </label>
+          {% else %}
+            <p class="muted">Справочник жанров пуст.</p>
+          {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+    <button class="button" type="submit">{% if book %}Сохранить изменения{% else %}Создать черновик{% endif %}</button>
+  </form>
+</section>
+{% endblock %}

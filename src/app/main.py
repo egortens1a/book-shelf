@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.error_handlers import register_exception_handlers
 from app.core.db import engine
 from app.services.notification_publisher import NotificationPublisher
+from app.web import register_web
 
 from app.api.routers import (
     admin,
@@ -86,6 +87,9 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["service"])
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    # ЛР6. HTML-интерфейс поверх тех же обработчиков и сервисов: /, /web/...
+    register_web(app)
 
     return app
 

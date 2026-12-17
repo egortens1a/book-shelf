@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, names %}
+{% block title %}{{ book.title }}{% endblock %}
+
+{% block content %}
+<p><a href="/web/librarian/books">← Книги</a></p>
+
+<div class="section-head">
+  <h1>{{ book.title }}</h1>
+  {{ badge('book', book.status) }}
+</div>
+
+<div class="layout">
+  <section class="panel">
+    <dl class="facts">
+      <dt>Авторы</dt><dd>{{ names(book.authors, 'full_name') }}</dd>
+      <dt>Жанры</dt><dd>{{ names(book.genres, 'name') }}</dd>
+      <dt>Год издания</dt><dd>{{ book.publication_year or '—' }}</dd>
+      <dt>Электронная версия</dt><dd>{{ label('access', book.access_type) }}</dd>
+    </dl>
+    <p class="description">{{ book.description }}</p>
+    <a class="button button--ghost" href="/web/librarian/books/{{ book.id }}/edit">Редактировать</a>
+    {% if book.status.value == 'PUBLISHED' %}
+      <a class="button button--ghost" href="/web/books/{{ book.id }}">Карточка в каталоге</a>
+    {% endif %}
+  </section>
+
+  <aside class="panel">
+    <h2>Статус</h2>
+    {% if book.status.value == 'DRAFT' %}
+      <form method="post" action="/web/librarian/books/{{ book.id }}/publish">
+        <button class="button" type="submit">Опубликовать</button>
+      </form>
+      <p class="muted small">Читатели с подходящими интересами получат уведомление.</p>
+      <form method="post" action="/web/librarian/books/{{ book.id }}/delete">
+        <button class="button button--danger" type="submit">Удалить черновик</button>
+      </form>
+    {% elif book.status.value == 'PUBLISHED' %}
+      <form method="post" action="/web/librarian/books/{{ book.id }}/archive">
+        <button class="button button--ghost" type="submit">Перенести в архив</button>
+      </form>
+    {% else %}
+      <p class="muted">Книга в архиве: новые брони и чтение недоступны.</p>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="panel">
+  <h2>Бумажные экземпляры</h2>
+  {% if copies %}
+    <table class="table">
+      <thead><tr><th>Инвентарный номер</th><th>Статус</th><th>Поставлен на учёт</th><th></th></tr></thead>
+      <tbody>
+        {% for copy in copies %}
+          <tr>
+            <td>{{ copy.inventory_number }}</td>
+            <td>{{ badge('copy', copy.status) }}</td>
+            <td>{{ copy.created_at | dt }}</td>
+            <td>
+              {% if copy.status.value == 'AVAILABLE' %}
+                <form method="post" action="/web/librarian/books/{{ book.id }}/copies/{{ copy.id }}/write-off">
+                  <button class="link-button" type="submit">Списать</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Экземпляров пока нет.</p>
+  {% endif %}
+  <form class="form form--inline" method="post" action="/web/librarian/books/{{ book.id }}/copies">
+    <label class="grow">Инвентарный номер
+      <input type="text" name="inventory_number" required maxlength="50" placeholder="например, INV-0001">
+    </label>
+    <button class="button" type="submit">Поставить на учёт</button>
+  </form>
+</section>
+
+{% if book.status.value == 'DRAFT' %}
+<section class="panel">
+  <h2>Электронная версия</h2>
+  <p class="muted small">Текст задаётся до публикации. Для «Только бумажная» текст не нужен.</p>
+  <form class="form" method="post" action="/web/librarian/books/{{ book.id }}/electronic">
+    <label>Доступ
+      <select name="access_type">
+        {% for access in access_types %}
+          <option value="{{ access.value }}" {% if access == book.access_type %}selected{% endif %}>{{ label('access', access) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Текст книги
+      <textarea name="text_content" rows="8" placeholder="Текст электронной версии"></textarea>
+    </label>
+    <button class="button" type="submit">Сохранить электронную версию</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

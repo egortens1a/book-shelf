@@ -21,6 +21,7 @@ dependencies = [
     "grpcio>=1.85.1,<2",
     "protobuf>=7.35.1,<8",
     "websockets>=14",
+    "jinja2>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -51,6 +52,9 @@ include = ["app*", "recsys*", "notifications_service*"]
 
 [tool.setuptools.package-data]
 "recsys.proto" = ["*.proto"]
+# Шаблоны веб-интерфейса (ЛР6) ставятся вместе с пакетом: образ API собирает
+# `pip install .`, а не запускает код из исходников.
+"app.web" = ["templates/*.html", "templates/*/*.html"]
 
 [tool.pytest.ini_options]
 addopts = "-p no:cacheprovider"

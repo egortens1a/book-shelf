@@ -45,7 +45,15 @@ async def get_current_user(
     token: Annotated[str | None, Depends(oauth2_scheme)],
     session: SessionDep,
 ) -> User:
-    """Пользователь из БД по токену. Читаем на каждом запросе."""
+    """Пользователь из БД по токену из заголовка Authorization."""
+    return await user_from_token(token, session)
+
+
+async def user_from_token(token: str | None, session: AsyncSession) -> User:
+    """Проверка JWT и загрузка пользователя. Читаем на каждом запросе.
+
+    Общая для REST API (токен из заголовка) и веб-интерфейса (токен из cookie).
+    """
     if not token:
         raise Unauthorized("Not authenticated")
 

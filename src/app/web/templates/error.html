@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<section class="panel panel--narrow">
+  <p class="muted">Ошибка {{ status_code }}</p>
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  <div class="actions">
+    <a class="button" href="/web">На главную</a>
+    {% if viewer %}<a class="button button--ghost" href="/web/books">В каталог</a>{% endif %}
+  </div>
+</section>
+{% endblock %}

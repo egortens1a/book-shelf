@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ book.title }} — чтение{% endblock %}
+
+{% block content %}
+<p><a href="/web/books/{{ book.id }}">← К карточке книги</a></p>
+<article class="panel reader">
+  <h1>{{ book.title }}</h1>
+  {% if content.position %}<p class="muted">Сохранённая позиция: символ {{ content.position }}</p>{% endif %}
+  <div class="reader__text">{{ content.text }}</div>
+</article>
+{% endblock %}
