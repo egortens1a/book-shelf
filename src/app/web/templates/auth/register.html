@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Регистрация{% endblock %}
+
+{% block content %}
+<section class="panel panel--narrow">
+  <h1>Регистрация читателя</h1>
+  {{ field_error(error) }}
+  <form class="form" method="post" action="/web/register">
+    <label>Имя и фамилия
+      <input type="text" name="full_name" value="{{ form.full_name or '' }}" required maxlength="255" autofocus>
+    </label>
+    <label>Email
+      <input type="email" name="email" value="{{ form.email or '' }}" required autocomplete="username">
+    </label>
+    <label>Пароль <span class="muted">не короче 8 символов</span>
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
+    </label>
+    <button class="button" type="submit">Создать аккаунт</button>
+  </form>
+  <p class="muted">Уже зарегистрированы? <a href="/web/login">Войдите</a></p>
+</section>
+{% endblock %}

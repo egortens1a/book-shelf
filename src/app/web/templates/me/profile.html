@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Личный кабинет{% endblock %}
+
+{% block content %}
+<h1>{% if viewer.is_reader %}Личный кабинет{% else %}Профиль{% endif %}</h1>
+
+<section class="panel">
+  <dl class="facts">
+    <dt>Имя</dt><dd>{{ me.full_name }}</dd>
+    <dt>Email</dt><dd>{{ me.email }}</dd>
+    <dt>Роль</dt><dd>{{ label('role', me.role) }}</dd>
+  </dl>
+</section>
+
+{% if viewer.is_reader %}
+<section class="panel" id="subscription">
+  <div class="section-head">
+    <h2>Подписка</h2>
+    <form method="post" action="/web/me/subscription">
+      <button class="button" type="submit">
+        {% if subscription.is_active %}Продлить на месяц{% else %}Оформить на месяц{% endif %}
+      </button>
+    </form>
+  </div>
+  {% if subscription.current %}
+    <p>{{ badge('subscription', subscription.current.status) }}
+       с {{ subscription.current.started_at | dt }} по {{ subscription.current.expires_at | dt }}
+       · {{ subscription.current.price | money }}</p>
+  {% else %}
+    <p class="muted">Подписки нет. Она нужна для бронирования и для книг «по подписке».</p>
+  {% endif %}
+  {% if subscription.queued %}
+    <p>Продление {{ badge('subscription', subscription.queued.status) }}
+       с {{ subscription.queued.started_at | dt }} по {{ subscription.queued.expires_at | dt }}</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="reservations">
+  <h2>Брони и книги на руках</h2>
+  {% if reservations %}
+    <table class="table">
+      <thead>
+        <tr><th>Книга</th><th>Экземпляр</th><th>Статус</th><th>Срок</th><th>Пеня</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for r in reservations %}
+          <tr>
+            <td><a href="/web/books/{{ r.book_id }}">{{ r.book_title }}</a></td>
+            <td>{{ r.inventory_number }}</td>
+            <td>{{ badge('reservation', r.status) }}</td>
+            <td>
+              {% if r.status.value == 'CREATED' %}забрать до {{ r.pickup_deadline | dt }}
+              {% elif r.status.value == 'ISSUED' %}вернуть до {{ r.due_date | dt }}
+              {% elif r.returned_at %}возвращена {{ r.returned_at | dt }}
+              {% else %}—{% endif %}
+            </td>
+            <td>{% if r.accrued_fine > 0 %}{{ r.accrued_fine | money }}{% else %}—{% endif %}</td>
+            <td>
+              {% if r.status.value == 'CREATED' %}
+                <form method="post" action="/web/me/reservations/{{ r.id }}/cancel">
+                  <button class="link-button" type="submit">Отменить</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Броней пока нет. Найдите книгу в <a href="/web/books">каталоге</a>.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="fines">
+  <h2>Штрафы</h2>
+  {% if fines.items %}
+    <p>Не оплачено: <strong>{{ fines.unpaid_total | money }}</strong>.
+       Пока есть долг, новые брони недоступны. Оплата — у библиотекаря.</p>
+    <table class="table">
+      <thead><tr><th>Причина</th><th>Сумма</th><th>Статус</th><th>Начислен</th></tr></thead>
+      <tbody>
+        {% for fine in fines.items %}
+          <tr>
+            <td>{{ label('fine_reason', fine.reason) }}</td>
+            <td>{{ fine.amount | money }}</td>
+            <td>{{ badge('fine', fine.status) }}</td>
+            <td>{{ fine.created_at | dt }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Штрафов нет.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="wishlist">
+  <h2>Хочу прочитать</h2>
+  {% if wishlist %}
+    <ul class="list">
+      {% for book in wishlist %}
+        <li>
+          <a href="/web/books/{{ book.id }}">{{ book.title }}</a>
+          <form method="post" action="/web/books/{{ book.id }}/wishlist/remove">
+            <input type="hidden" name="back" value="me">
+            <button class="link-button" type="submit">убрать</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">Список пуст. Добавляйте книги из карточки, чтобы узнать, когда освободится экземпляр.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="interests">
+  <h2>Интересные жанры</h2>
+  <p class="muted small">Пришлём уведомление, когда в этих жанрах выйдет новая книга.</p>
+  <form method="post" action="/web/me/interests">
+    <div class="checks">
+      {% for genre in genres %}
+        <label class="check">
+          <input type="checkbox" name="genre_ids" value="{{ genre.id }}" {% if genre.id in me.genre_ids %}checked{% endif %}>
+          {{ genre.name }}
+        </label>
+      {% endfor %}
+    </div>
+    <button class="button" type="submit">Сохранить</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

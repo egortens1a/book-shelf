@@ -1,0 +1,130 @@
+services:
+  db:
+    image: postgres:18
+    container_name: bookshelf-db
+    environment:
+      # Значения по умолчанию совпадают с .env.example. Синтаксис ${VAR:-default}
+      # нужен, чтобы те же значения подставились в DATABASE_URL и в healthcheck:
+      # compose разрешает ${...} при чтении файла и о блоке environment не знает.
+      POSTGRES_USER: ${POSTGRES_USER:-bookshelf}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bookshelf}
+      POSTGRES_DB: ${POSTGRES_DB:-bookshelf}
+    ports:
+      - "5432:5432"
+    volumes:
+      - bookshelf_pgdata:/var/lib/postgresql
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bookshelf} -d ${POSTGRES_DB:-bookshelf}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      #RABBITMQ_NODE_PORT: 5673
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - bookshelf_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: bookshelf-api
+    environment:
+      # Переопределяем DATABASE_URL: внутри Docker сеть имя сервиса = хост
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bookshelf}:${POSTGRES_PASSWORD:-bookshelf}@db:5432/${POSTGRES_DB:-bookshelf}
+      # Без значения по умолчанию: секрет задаётся только в .env
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      RESERVATION_HOURS: ${RESERVATION_HOURS:-48}
+      LOAN_DAYS: ${LOAN_DAYS:-14}
+      MAX_ACTIVE_RESERVATIONS: ${MAX_ACTIVE_RESERVATIONS:-3}
+      FINE_PER_DAY: ${FINE_PER_DAY:-50.00}
+      FINE_LOST: ${FINE_LOST:-1500.00}
+      SUBSCRIPTION_PRICE: ${SUBSCRIPTION_PRICE:-299.00}
+      SUBSCRIPTION_DAYS: ${SUBSCRIPTION_DAYS:-30}
+      RECOMMENDATIONS_GRPC_TARGET: recommendations:50051
+      RECOMMENDATIONS_TIMEOUT_SECONDS: ${RECOMMENDATIONS_TIMEOUT_SECONDS:-30}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-bookshelf.notifications}
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      recommendations:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  recommendations:
+    build:
+      context: .
+      dockerfile: docker/recommendations/Dockerfile
+    container_name: bookshelf-recommendations
+    environment:
+      RECOMMENDATIONS_HOST: 0.0.0.0
+      RECOMMENDATIONS_PORT: 50051
+      RECOMMENDATIONS_CACHE_DIR: /models
+      RECOMMENDATIONS_MODEL: ${RECOMMENDATIONS_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      RECOMMENDATIONS_CF_WEIGHT: ${RECOMMENDATIONS_CF_WEIGHT:-0.25}
+    volumes:
+      - ./.cache/models:/models
+    expose:
+      - "50051"
+    healthcheck:
+      test: ["CMD", "python", "-m", "recsys.healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+
+  notifications:
+    build:
+      context: .
+      dockerfile: docker/notifications/Dockerfile
+    container_name: bookshelf-notifications
+    environment:
+      NOTIFICATIONS_HOST: 0.0.0.0
+      NOTIFICATIONS_PORT: 8001
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-bookshelf}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-bookshelf-dev}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-bookshelf.notifications}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NOTIFICATIONS_PORT:-8001}:8001"
+
+  nginx:
+    build:
+      context: ./docker/nginx
+    container_name: bookshelf-nginx
+    volumes:
+    - ./docker/nginx/static:/var/www/static:ro
+    ports:
+      - "443:443"   # HTTPS
+    depends_on:
+      - api
+
+volumes:
+  bookshelf_pgdata:
+  bookshelf_rabbitmqdata:

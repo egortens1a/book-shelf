@@ -1,0 +1,4 @@
+aio-pika>=9.5,<10
+pydantic-settings>=2.0
+PyJWT>=2.15.1
+websockets>=14

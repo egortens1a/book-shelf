@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Вход{% endblock %}
+
+{% block content %}
+<section class="panel panel--narrow">
+  <h1>Вход</h1>
+  {{ field_error(error) }}
+  <form class="form" method="post" action="/web/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Email
+      <input type="email" name="email" value="{{ email }}" required autofocus autocomplete="username">
+    </label>
+    <label>Пароль
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button class="button" type="submit">Войти</button>
+  </form>
+  <p class="muted">Нет аккаунта? <a href="/web/register">Зарегистрируйтесь</a></p>
+</section>
+{% endblock %}

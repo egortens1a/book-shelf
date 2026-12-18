@@ -9,3 +9,15 @@ __pycache__/
 .vscode/
 
 *.egg-info/
+.VSCodeCounter/
+data/
+
+.cache/
+.pytest_cache/
+build/
+dist/
+**/.ipynb_checkpoints/
+notebooks/artifacts/
+
+docs/
+artifacts/

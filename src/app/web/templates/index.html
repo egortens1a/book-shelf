@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import book_tile %}
+{% block title %}Главная{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <h1>Электронная библиотека BookShelf</h1>
+  <p>Ищите книги в каталоге, бронируйте бумажные экземпляры, читайте электронные версии онлайн
+     и получайте уведомления о новинках.</p>
+  {% if not viewer %}
+    <div class="actions">
+      <a class="button" href="/web/login">Войти</a>
+      <a class="button button--ghost" href="/web/register">Создать аккаунт читателя</a>
+    </div>
+  {% elif viewer.is_reader %}
+    <div class="actions">
+      <a class="button" href="/web/books">Открыть каталог</a>
+      <a class="button button--ghost" href="/web/me">Мои брони и подписка</a>
+    </div>
+  {% elif viewer.is_librarian %}
+    <div class="actions">
+      <a class="button" href="/web/librarian/books/new">Добавить книгу</a>
+      <a class="button button--ghost" href="/web/librarian/reservations?status=CREATED">Брони к выдаче</a>
+    </div>
+  {% endif %}
+</section>
+
+{% if viewer %}
+  <section>
+    <div class="section-head">
+      <h2>Новое в каталоге</h2>
+      <a href="/web/books">Весь каталог →</a>
+    </div>
+    {% if books %}
+      <div class="grid">
+        {% for book in books %}{{ book_tile(book) }}{% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">В каталоге пока нет опубликованных книг.</p>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BookShelf{% endblock %} · BookShelf</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a class="brand" href="/web">BookShelf</a>
+      {% if viewer %}
+        <nav class="nav">
+          <a href="/web/books">Каталог</a>
+          {% if viewer.is_reader %}
+            <a href="/web/me">Личный кабинет</a>
+            <a href="/web/me/recommendations">Рекомендации</a>
+          {% endif %}
+          {% if viewer.is_librarian %}
+            <a href="/web/librarian/books">Книги</a>
+            <a href="/web/librarian/reservations">Брони и выдача</a>
+            <a href="/web/me">Профиль</a>
+          {% endif %}
+          {% if viewer.is_admin %}
+            <a href="/web/me">Профиль</a>
+          {% endif %}
+        </nav>
+        <div class="account">
+          <span class="account__name">{{ viewer.full_name }}</span>
+          <span class="badge badge--muted">{{ label('role', viewer.role) }}</span>
+          <form method="post" action="/web/logout">
+            <button class="button button--ghost" type="submit">Выйти</button>
+          </form>
+        </div>
+      {% else %}
+        <nav class="nav nav--right">
+          <a href="/web/login">Вход</a>
+          <a class="button" href="/web/register">Регистрация</a>
+        </nav>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="container main">
+    {% if flash %}
+      <div class="alert alert--{{ flash.kind }}" role="status">{{ flash.text }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="container footer">BookShelf · электронная библиотека · ЛР6, серверный рендеринг на Jinja2</footer>
+</body>
+</html>

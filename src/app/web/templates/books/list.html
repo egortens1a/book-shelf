@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import book_tile %}
+{% block title %}Каталог{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <h1>Каталог</h1>
+  {% if viewer.is_librarian %}<a class="button" href="/web/librarian/books/new">Добавить книгу</a>{% endif %}
+</div>
+
+<form class="filters" method="get" action="/web/books">
+  <input type="search" name="title" value="{{ filters.title }}" placeholder="Название книги">
+  <select name="genre_id">
+    <option value="">Все жанры</option>
+    {% for genre in genres %}
+      <option value="{{ genre.id }}" {% if genre.id == filters.genre_id %}selected{% endif %}>{{ genre.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="author_id">
+    <option value="">Все авторы</option>
+    {% for author in authors %}
+      <option value="{{ author.id }}" {% if author.id == filters.author_id %}selected{% endif %}>{{ author.full_name }}</option>
+    {% endfor %}
+  </select>
+  <button class="button" type="submit">Найти</button>
+  {% if filters.title or filters.genre_id or filters.author_id %}
+    <a class="button button--ghost" href="/web/books">Сбросить</a>
+  {% endif %}
+</form>
+
+{% if books %}
+  <div class="grid">
+    {% for book in books %}{{ book_tile(book) }}{% endfor %}
+  </div>
+{% else %}
+  <p class="muted">Ничего не найдено. Попробуйте изменить условия поиска.</p>
+{% endif %}
+
+{% if page > 1 or has_next %}
+  <nav class="pager">
+    {% if page > 1 %}
+      <a class="button button--ghost" href="?title={{ filters.title | urlencode }}&genre_id={{ filters.genre_id or '' }}&author_id={{ filters.author_id or '' }}&page={{ page - 1 }}">← Назад</a>
+    {% endif %}
+    <span class="muted">Страница {{ page }}</span>
+    {% if has_next %}
+      <a class="button button--ghost" href="?title={{ filters.title | urlencode }}&genre_id={{ filters.genre_id or '' }}&author_id={{ filters.author_id or '' }}&page={{ page + 1 }}">Вперёд →</a>
+    {% endif %}
+  </nav>
+{% endif %}
+{% endblock %}

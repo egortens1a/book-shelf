@@ -1,0 +1,24 @@
+{# Повторяющиеся элементы разметки. Только отображение, без обращения к данным. #}
+
+{% macro badge(kind, value) -%}
+  <span class="badge badge--{{ kind }}-{{ value.value | lower }}">{{ label(kind, value) }}</span>
+{%- endmacro %}
+
+{% macro names(items, attr) -%}
+  {% for item in items %}{{ item[attr] }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}
+{%- endmacro %}
+
+{% macro book_tile(book) -%}
+  <article class="tile">
+    <a class="tile__title" href="/web/books/{{ book.id }}">{{ book.title }}</a>
+    <div class="tile__meta">{{ names(book.authors, 'full_name') }}{% if book.publication_year %} · {{ book.publication_year }}{% endif %}</div>
+    <div class="tile__tags">
+      {% for genre in book.genres %}<span class="tag">{{ genre.name }}</span>{% endfor %}
+    </div>
+    <div class="tile__footer">{{ badge('access', book.access_type) }}</div>
+  </article>
+{%- endmacro %}
+
+{% macro field_error(error) -%}
+  {% if error %}<div class="alert alert--error">{{ error }}</div>{% endif %}
+{%- endmacro %}

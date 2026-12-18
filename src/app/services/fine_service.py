@@ -7,7 +7,7 @@ from app.core.config import get_settings
 from app.models import Fine, FineReason, FineStatus, Reservation
 from app.repositories import FineRepository
 from app.services.base import BaseService
-from app.services.errors import FineNotFound
+from app.core.errors import FineNotFound
 
 
 class FineService(BaseService):
@@ -82,6 +82,10 @@ class FineService(BaseService):
     async def has_unpaid(self, user_id: int) -> bool:
         """Неоплаченный штраф закрывает читателю новые брони."""
         return await self.fine_repo.has_unpaid(user_id)
+
+    async def list_for_user(self, user_id: int) -> list[Fine]:
+        """Все штрафы читателя, включая оплаченные."""
+        return await self.fine_repo.list_by_user(user_id)
 
     async def list_unpaid(self, user_id: int) -> list[Fine]:
         return await self.fine_repo.list_unpaid(user_id)

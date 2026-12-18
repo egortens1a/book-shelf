@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Рекомендации{% endblock %}
+
+{% block content %}
+<h1>Рекомендации для вас</h1>
+<p class="muted">Подбираются сервисом рекомендаций по вашим оценкам и интересам.</p>
+
+{% if unavailable %}
+  <div class="alert alert--error">Сервис рекомендаций сейчас недоступен. Каталог и брони при этом работают.</div>
+{% elif items %}
+  <ol class="list list--numbered">
+    {% for item in items %}
+      <li><a href="/web/books/{{ item.book_id }}">{{ item.title }}</a></li>
+    {% endfor %}
+  </ol>
+{% else %}
+  <p class="muted">Пока нечего порекомендовать. Оцените прочитанные книги или отметьте интересные жанры
+     в <a href="/web/me#interests">личном кабинете</a>.</p>
+{% endif %}
+{% endblock %}
